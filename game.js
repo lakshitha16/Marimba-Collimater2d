@@ -231,10 +231,16 @@ function updateParticleBeam(dt) {
         continue;
       }
 
-      // Steer beam based on collimator midpoint relative to emitter
+      // Narrow and align the beam toward the collimator's central axis
+      const gap = bottomY - topY;
       const midpointY = (topY + bottomY) / 2;
-      ray.vy = (midpointY - src.y) * 1.8;
+      const offsetFromMid = ray.y - midpointY;
+      const narrowFactor = Math.max(0.15, Math.min(1, gap / 110));
+
+      ray.y = midpointY + offsetFromMid * narrowFactor;
+      ray.vy = (midpointY - src.y) * 1.4 * narrowFactor;
       ray.collimated = true;
+      ray.narrowed = gap <= 54;
     }
 
     if (ray.x - ray.length > canvas.width - 44) {
@@ -480,16 +486,20 @@ function drawParticleBeam() {
     const tailX = ray.x - ray.length;
 
     // Outer glow
-    ctx.strokeStyle = `rgba(56, 189, 248, ${(ray.alpha * 0.35).toFixed(2)})`;
-    ctx.lineWidth = 6;
+    ctx.strokeStyle = ray.narrowed
+      ? `rgba(125, 211, 252, ${(ray.alpha * 0.5).toFixed(2)})`
+      : `rgba(56, 189, 248, ${(ray.alpha * 0.35).toFixed(2)})`;
+    ctx.lineWidth = ray.narrowed ? 5 : 6;
     ctx.beginPath();
     ctx.moveTo(tailX, ray.y);
     ctx.lineTo(ray.x, ray.y);
     ctx.stroke();
 
     // Bright core
-    ctx.strokeStyle = `rgba(224, 242, 254, ${ray.alpha.toFixed(2)})`;
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = ray.narrowed
+      ? `rgba(255, 255, 255, ${ray.alpha.toFixed(2)})`
+      : `rgba(224, 242, 254, ${ray.alpha.toFixed(2)})`;
+    ctx.lineWidth = ray.narrowed ? 2.5 : 2;
     ctx.beginPath();
     ctx.moveTo(tailX, ray.y);
     ctx.lineTo(ray.x, ray.y);
