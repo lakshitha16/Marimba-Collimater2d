@@ -45,6 +45,16 @@ const gameLayout = {
   ],
 };
 
+// Parallel light rays emitted by the particle beam source
+const particleBeam = {
+  rays: [],
+  spawnTimer: 0,
+  spawnInterval: 0.16,
+  laneOffsets: [-28, -14, 0, 14, 28],
+  speed: 260,
+  rayLength: 34,
+};
+
 const player = {
   x: canvas.width / 2 - 14,
   y: canvas.height - 96,
@@ -130,6 +140,35 @@ function collidesWithEnvironment(rect) {
   return false;
 }
 
+function updateParticleBeam(dt) {
+  const src = gameLayout.beamSource;
+  particleBeam.spawnTimer += dt;
+
+  if (particleBeam.spawnTimer >= particleBeam.spawnInterval) {
+    particleBeam.spawnTimer -= particleBeam.spawnInterval;
+    for (const offsetY of particleBeam.laneOffsets) {
+      particleBeam.rays.push({
+        x: src.x + src.radius * 0.6,
+        y: src.y + offsetY,
+        vx: particleBeam.speed,
+        vy: 0,
+        length: particleBeam.rayLength,
+        alpha: 0.9,
+      });
+    }
+  }
+
+  for (let i = particleBeam.rays.length - 1; i >= 0; i--) {
+    const ray = particleBeam.rays[i];
+    ray.x += ray.vx * dt;
+    ray.y += ray.vy * dt;
+
+    if (ray.x - ray.length > canvas.width - 44) {
+      particleBeam.rays.splice(i, 1);
+    }
+  }
+}
+
 function update(dt) {
   state.time += dt;
 
@@ -171,6 +210,8 @@ function update(dt) {
       mote.y = canvas.height + 10;
     }
   }
+
+  updateParticleBeam(dt);
 }
 
 function drawBackdrop() {
@@ -347,6 +388,33 @@ function drawConnectingPaths() {
   ctx.restore();
 }
 
+function drawParticleBeam() {
+  ctx.save();
+  ctx.lineCap = "round";
+
+  for (const ray of particleBeam.rays) {
+    const tailX = ray.x - ray.length;
+
+    // Outer glow
+    ctx.strokeStyle = `rgba(56, 189, 248, ${(ray.alpha * 0.35).toFixed(2)})`;
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(tailX, ray.y);
+    ctx.lineTo(ray.x, ray.y);
+    ctx.stroke();
+
+    // Bright core
+    ctx.strokeStyle = `rgba(224, 242, 254, ${ray.alpha.toFixed(2)})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(tailX, ray.y);
+    ctx.lineTo(ray.x, ray.y);
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
 function drawBeamSource() {
   const src = gameLayout.beamSource;
   const pulse = 1 + 0.08 * Math.sin(state.time * 3);
@@ -448,6 +516,7 @@ function draw() {
   }
 
   drawConnectingPaths();
+  drawParticleBeam();
   drawBeamSource();
   drawCollimator();
   drawTargetAperture();
