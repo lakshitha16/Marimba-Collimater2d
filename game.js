@@ -39,9 +39,17 @@ const gameLayout = {
     x: 670,
     y: 287,
     outerRadius: 24,
-    innerRadius: 11,
+    innerRadius: 12,
     color: "#10b981",
     glowColor: "rgba(16, 185, 129, 0.3)",
+    positions: [
+      { x: 670, y: 287 },
+      { x: 670, y: 220 },
+      { x: 670, y: 355 },
+    ],
+    activeIndex: 0,
+    alignmentState: "idle", // "idle" | "aligned" | "misaligned"
+    alignedHits: 0,
   },
   connectingPaths: [
     { from: { x: 150, y: 287 }, to: { x: 385, y: 287 }, label: "emitter-to-collimator" },
@@ -105,6 +113,15 @@ window.addEventListener("keydown", (e) => {
 
   if (key === "1") gameLayout.collimator.selectedNodeIndex = 0;
   if (key === "2") gameLayout.collimator.selectedNodeIndex = 1;
+  if (key === "tab") {
+    e.preventDefault();
+    const target = gameLayout.targetAperture;
+    target.activeIndex = (target.activeIndex + 1) % target.positions.length;
+    const pos = target.positions[target.activeIndex];
+    target.x = pos.x;
+    target.y = pos.y;
+    target.alignmentState = "idle";
+  }
 });
 
 window.addEventListener("keyup", (e) => {
@@ -213,6 +230,10 @@ function updateParticleBeam(dt) {
     }
   }
 
+  const target = gameLayout.targetAperture;
+  let frameAligned = false;
+  let frameMisaligned = false;
+
   for (let i = particleBeam.rays.length - 1; i >= 0; i--) {
     const ray = particleBeam.rays[i];
     const prevX = ray.x;
@@ -243,9 +264,34 @@ function updateParticleBeam(dt) {
       ray.narrowed = gap <= 54;
     }
 
+    // Target aperture detection
+    if (prevX < target.x && ray.x >= target.x) {
+      const dy = Math.abs(ray.y - target.y);
+      if (ray.narrowed && dy <= target.innerRadius) {
+        frameAligned = true;
+        state.score += 1;
+        scoreEl.textContent = state.score;
+        if (state.score > state.highScore) {
+          state.highScore = state.score;
+          localStorage.setItem("html5_game_high_score", String(state.highScore));
+          highScoreEl.textContent = state.highScore;
+        }
+        particleBeam.rays.splice(i, 1);
+        continue;
+      } else {
+        frameMisaligned = true;
+      }
+    }
+
     if (ray.x - ray.length > canvas.width - 44) {
       particleBeam.rays.splice(i, 1);
     }
+  }
+
+  if (frameAligned) {
+    target.alignmentState = "aligned";
+  } else if (frameMisaligned) {
+    target.alignmentState = "misaligned";
   }
 }
 
@@ -576,17 +622,26 @@ function drawCollimator() {
 
 function drawTargetAperture() {
   const target = gameLayout.targetAperture;
+  const isAligned = target.alignmentState === "aligned";
+  const isMisaligned = target.alignmentState === "misaligned";
+
+  const ringColor = isAligned ? "#34d399" : isMisaligned ? "#f87171" : target.color;
+  const glowColor = isAligned
+    ? "rgba(52, 211, 153, 0.45)"
+    : isMisaligned
+      ? "rgba(248, 113, 113, 0.35)"
+      : target.glowColor;
 
   ctx.beginPath();
-  ctx.arc(target.x, target.y, target.outerRadius * 1.35, 0, Math.PI * 2);
-  ctx.fillStyle = target.glowColor;
+  ctx.arc(target.x, target.y, target.outerRadius * 1.4, 0, Math.PI * 2);
+  ctx.fillStyle = glowColor;
   ctx.fill();
 
   ctx.beginPath();
   ctx.arc(target.x, target.y, target.outerRadius, 0, Math.PI * 2);
   ctx.fillStyle = "#064e3b";
   ctx.fill();
-  ctx.strokeStyle = target.color;
+  ctx.strokeStyle = ringColor;
   ctx.lineWidth = 3;
   ctx.stroke();
 
@@ -594,9 +649,17 @@ function drawTargetAperture() {
   ctx.arc(target.x, target.y, target.innerRadius, 0, Math.PI * 2);
   ctx.fillStyle = "#022c22";
   ctx.fill();
-  ctx.strokeStyle = "#6ee7b7";
+  ctx.strokeStyle = isAligned ? "#a7f3d0" : isMisaligned ? "#fca5a5" : "#6ee7b7";
   ctx.lineWidth = 2;
   ctx.stroke();
+
+  // Alignment status label
+  if (target.alignmentState !== "idle") {
+    ctx.font = "bold 12px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillStyle = isAligned ? "#6ee7b7" : "#fca5a5";
+    ctx.fillText(isAligned ? "ALIGNED" : "MISALIGNED", target.x, target.y - target.outerRadius - 12);
+  }
 }
 
 function drawPlayer() {
