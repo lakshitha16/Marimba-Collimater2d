@@ -25,10 +25,14 @@ const gameLayout = {
   collimator: {
     x: 385,
     y: 287,
-    gap: 48,
+    minY: 165,
+    maxY: 410,
+    selectedNodeIndex: 0,
+    draggingNodeIndex: -1,
+    hoveredNodeIndex: -1,
     nodes: [
-      { id: "upper", x: 385, y: 235, radius: 16, color: "#f59e0b" },
-      { id: "lower", x: 385, y: 339, radius: 16, color: "#f59e0b" },
+      { id: "upper", x: 385, y: 245, radius: 16, color: "#f59e0b" },
+      { id: "lower", x: 385, y: 329, radius: 16, color: "#f59e0b" },
     ],
   },
   targetAperture: {
@@ -96,11 +100,62 @@ window.addEventListener("keydown", (e) => {
   if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(e.key)) {
     e.preventDefault();
   }
-  keys.add(e.key.toLowerCase());
+  const key = e.key.toLowerCase();
+  keys.add(key);
+
+  if (key === "1") gameLayout.collimator.selectedNodeIndex = 0;
+  if (key === "2") gameLayout.collimator.selectedNodeIndex = 1;
 });
 
 window.addEventListener("keyup", (e) => {
   keys.delete(e.key.toLowerCase());
+});
+
+function getCanvasCoords(e) {
+  const rect = canvas.getBoundingClientRect();
+  return {
+    x: ((e.clientX - rect.left) / rect.width) * canvas.width,
+    y: ((e.clientY - rect.top) / rect.height) * canvas.height,
+  };
+}
+
+canvas.addEventListener("mousedown", (e) => {
+  const pos = getCanvasCoords(e);
+  const { nodes } = gameLayout.collimator;
+  for (let i = 0; i < nodes.length; i++) {
+    const dx = pos.x - nodes[i].x;
+    const dy = pos.y - nodes[i].y;
+    if (dx * dx + dy * dy <= (nodes[i].radius + 8) * (nodes[i].radius + 8)) {
+      gameLayout.collimator.draggingNodeIndex = i;
+      gameLayout.collimator.selectedNodeIndex = i;
+      break;
+    }
+  }
+});
+
+canvas.addEventListener("mousemove", (e) => {
+  const pos = getCanvasCoords(e);
+  const col = gameLayout.collimator;
+
+  if (col.draggingNodeIndex !== -1) {
+    const node = col.nodes[col.draggingNodeIndex];
+    node.y = Math.max(col.minY, Math.min(col.maxY, pos.y));
+    return;
+  }
+
+  col.hoveredNodeIndex = -1;
+  for (let i = 0; i < col.nodes.length; i++) {
+    const dx = pos.x - col.nodes[i].x;
+    const dy = pos.y - col.nodes[i].y;
+    if (dx * dx + dy * dy <= (col.nodes[i].radius + 8) * (col.nodes[i].radius + 8)) {
+      col.hoveredNodeIndex = i;
+      break;
+    }
+  }
+});
+
+window.addEventListener("mouseup", () => {
+  gameLayout.collimator.draggingNodeIndex = -1;
 });
 
 function rectsOverlap(a, b) {
@@ -160,8 +215,27 @@ function updateParticleBeam(dt) {
 
   for (let i = particleBeam.rays.length - 1; i >= 0; i--) {
     const ray = particleBeam.rays[i];
+    const prevX = ray.x;
     ray.x += ray.vx * dt;
     ray.y += ray.vy * dt;
+
+    // Collimator interaction when ray crosses collimator.x
+    const col = gameLayout.collimator;
+    if (!ray.collimated && prevX < col.x && ray.x >= col.x) {
+      const topY = Math.min(col.nodes[0].y, col.nodes[1].y);
+      const bottomY = Math.max(col.nodes[0].y, col.nodes[1].y);
+
+      if (ray.y < topY + 6 || ray.y > bottomY - 6) {
+        // Blocked by collimator node/aperture wall
+        particleBeam.rays.splice(i, 1);
+        continue;
+      }
+
+      // Steer beam based on collimator midpoint relative to emitter
+      const midpointY = (topY + bottomY) / 2;
+      ray.vy = (midpointY - src.y) * 1.8;
+      ray.collimated = true;
+    }
 
     if (ray.x - ray.length > canvas.width - 44) {
       particleBeam.rays.splice(i, 1);
@@ -209,6 +283,16 @@ function update(dt) {
     if (mote.y < -10) {
       mote.y = canvas.height + 10;
     }
+  }
+
+  // Keyboard adjustment for selected collimator node (Q/E or [/])
+  const col = gameLayout.collimator;
+  const activeNode = col.nodes[col.selectedNodeIndex];
+  if (keys.has("q") || keys.has("[")) {
+    activeNode.y = Math.max(col.minY, activeNode.y - 140 * dt);
+  }
+  if (keys.has("e") || keys.has("]")) {
+    activeNode.y = Math.min(col.maxY, activeNode.y + 140 * dt);
   }
 
   updateParticleBeam(dt);
@@ -439,7 +523,8 @@ function drawBeamSource() {
 }
 
 function drawCollimator() {
-  const { nodes } = gameLayout.collimator;
+  const col = gameLayout.collimator;
+  const { nodes, selectedNodeIndex, hoveredNodeIndex, draggingNodeIndex } = col;
   const upper = nodes[0];
   const lower = nodes[1];
 
@@ -451,7 +536,19 @@ function drawCollimator() {
   ctx.lineTo(lower.x, lower.y);
   ctx.stroke();
 
-  for (const node of nodes) {
+  for (let i = 0; i < nodes.length; i++) {
+    const node = nodes[i];
+    const isSelected = i === selectedNodeIndex;
+    const isHovered = i === hoveredNodeIndex || i === draggingNodeIndex;
+
+    if (isSelected || isHovered) {
+      ctx.beginPath();
+      ctx.arc(node.x, node.y, node.radius + 5, 0, Math.PI * 2);
+      ctx.strokeStyle = isHovered ? "rgba(253, 224, 71, 0.7)" : "rgba(245, 158, 11, 0.45)";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
     ctx.beginPath();
     ctx.arc(node.x, node.y, node.radius, 0, Math.PI * 2);
     ctx.fillStyle = "#292524";
