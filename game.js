@@ -93,6 +93,43 @@ window.addEventListener("keyup", (e) => {
   keys.delete(e.key.toLowerCase());
 });
 
+function rectsOverlap(a, b) {
+  return (
+    a.x < b.x + b.width &&
+    a.x + a.width > b.x &&
+    a.y < b.y + b.height &&
+    a.y + a.height > b.y
+  );
+}
+
+function circleRectOverlap(cx, cy, radius, rect) {
+  const closestX = Math.max(rect.x, Math.min(cx, rect.x + rect.width));
+  const closestY = Math.max(rect.y, Math.min(cy, rect.y + rect.height));
+  const dx = cx - closestX;
+  const dy = cy - closestY;
+  return dx * dx + dy * dy < radius * radius;
+}
+
+function collidesWithEnvironment(rect) {
+  for (const p of pillars) {
+    if (rectsOverlap(rect, p)) return true;
+  }
+  for (const plat of marimbaPlatforms) {
+    if (rectsOverlap(rect, plat)) return true;
+  }
+  const src = gameLayout.beamSource;
+  if (circleRectOverlap(src.x, src.y, src.radius, rect)) return true;
+
+  for (const node of gameLayout.collimator.nodes) {
+    if (circleRectOverlap(node.x, node.y, node.radius, rect)) return true;
+  }
+
+  const target = gameLayout.targetAperture;
+  if (circleRectOverlap(target.x, target.y, target.outerRadius, rect)) return true;
+
+  return false;
+}
+
 function update(dt) {
   state.time += dt;
 
@@ -110,8 +147,21 @@ function update(dt) {
     dy *= inv;
   }
 
-  player.x = Math.max(96, Math.min(canvas.width - 96 - player.width, player.x + dx * player.speed * dt));
-  player.y = Math.max(95, Math.min(canvas.height - 46 - player.height, player.y + dy * player.speed * dt));
+  const minX = 44;
+  const maxX = canvas.width - 44 - player.width;
+  const minY = 118;
+  const maxY = canvas.height - 36 - player.height;
+
+  // Axis-separated movement and collision resolution
+  const nextX = Math.max(minX, Math.min(maxX, player.x + dx * player.speed * dt));
+  if (!collidesWithEnvironment({ x: nextX, y: player.y, width: player.width, height: player.height })) {
+    player.x = nextX;
+  }
+
+  const nextY = Math.max(minY, Math.min(maxY, player.y + dy * player.speed * dt));
+  if (!collidesWithEnvironment({ x: player.x, y: nextY, width: player.width, height: player.height })) {
+    player.y = nextY;
+  }
 
   // Update ambient musical motes
   for (const mote of motes) {
