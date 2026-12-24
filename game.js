@@ -13,6 +13,38 @@ const state = {
   time: 0,
 };
 
+// Organized game layout objects
+const gameLayout = {
+  beamSource: {
+    x: 130,
+    y: 287,
+    radius: 20,
+    color: "#38bdf8",
+    glowColor: "rgba(56, 189, 248, 0.35)",
+  },
+  collimator: {
+    x: 385,
+    y: 287,
+    gap: 48,
+    nodes: [
+      { id: "upper", x: 385, y: 235, radius: 16, color: "#f59e0b" },
+      { id: "lower", x: 385, y: 339, radius: 16, color: "#f59e0b" },
+    ],
+  },
+  targetAperture: {
+    x: 670,
+    y: 287,
+    outerRadius: 24,
+    innerRadius: 11,
+    color: "#10b981",
+    glowColor: "rgba(16, 185, 129, 0.3)",
+  },
+  connectingPaths: [
+    { from: { x: 150, y: 287 }, to: { x: 385, y: 287 }, label: "emitter-to-collimator" },
+    { from: { x: 385, y: 287 }, to: { x: 646, y: 287 }, label: "collimator-to-aperture" },
+  ],
+};
+
 const player = {
   x: canvas.width / 2 - 14,
   y: canvas.height - 96,
@@ -249,6 +281,99 @@ function drawAmbientMotes() {
   }
 }
 
+function drawConnectingPaths() {
+  ctx.save();
+  ctx.setLineDash([8, 8]);
+  ctx.lineDashOffset = -state.time * 24;
+  ctx.strokeStyle = "rgba(148, 163, 184, 0.45)";
+  ctx.lineWidth = 2;
+
+  for (const path of gameLayout.connectingPaths) {
+    ctx.beginPath();
+    ctx.moveTo(path.from.x, path.from.y);
+    ctx.lineTo(path.to.x, path.to.y);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawBeamSource() {
+  const src = gameLayout.beamSource;
+  const pulse = 1 + 0.08 * Math.sin(state.time * 3);
+
+  ctx.beginPath();
+  ctx.arc(src.x, src.y, src.radius * 1.45 * pulse, 0, Math.PI * 2);
+  ctx.fillStyle = src.glowColor;
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.arc(src.x, src.y, src.radius, 0, Math.PI * 2);
+  ctx.fillStyle = "#0f172a";
+  ctx.fill();
+  ctx.strokeStyle = src.color;
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(src.x, src.y, 7, 0, Math.PI * 2);
+  ctx.fillStyle = "#e0f2fe";
+  ctx.fill();
+}
+
+function drawCollimator() {
+  const { nodes } = gameLayout.collimator;
+  const upper = nodes[0];
+  const lower = nodes[1];
+
+  // Collimator alignment bracket
+  ctx.strokeStyle = "rgba(245, 158, 11, 0.35)";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(upper.x, upper.y);
+  ctx.lineTo(lower.x, lower.y);
+  ctx.stroke();
+
+  for (const node of nodes) {
+    ctx.beginPath();
+    ctx.arc(node.x, node.y, node.radius, 0, Math.PI * 2);
+    ctx.fillStyle = "#292524";
+    ctx.fill();
+    ctx.strokeStyle = node.color;
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(node.x, node.y, 5, 0, Math.PI * 2);
+    ctx.fillStyle = "#fde68a";
+    ctx.fill();
+  }
+}
+
+function drawTargetAperture() {
+  const target = gameLayout.targetAperture;
+
+  ctx.beginPath();
+  ctx.arc(target.x, target.y, target.outerRadius * 1.35, 0, Math.PI * 2);
+  ctx.fillStyle = target.glowColor;
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.arc(target.x, target.y, target.outerRadius, 0, Math.PI * 2);
+  ctx.fillStyle = "#064e3b";
+  ctx.fill();
+  ctx.strokeStyle = target.color;
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(target.x, target.y, target.innerRadius, 0, Math.PI * 2);
+  ctx.fillStyle = "#022c22";
+  ctx.fill();
+  ctx.strokeStyle = "#6ee7b7";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+}
+
 function drawPlayer() {
   ctx.fillStyle = player.color;
   ctx.fillRect(player.x, player.y, player.width, player.height);
@@ -271,6 +396,11 @@ function draw() {
   for (const pillar of pillars) {
     drawPillar(pillar);
   }
+
+  drawConnectingPaths();
+  drawBeamSource();
+  drawCollimator();
+  drawTargetAperture();
 
   drawPlayer();
   drawAmbientMotes();
