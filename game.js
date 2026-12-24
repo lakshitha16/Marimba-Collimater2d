@@ -9,22 +9,44 @@ const keys = new Set();
 const state = {
   score: 0,
   highScore: Number(localStorage.getItem("html5_game_high_score")) || 0,
-  gameOver: false,
   lastTime: 0,
-  spawnTimer: 0,
+  time: 0,
 };
 
 const player = {
-  x: canvas.width / 2 - 20,
-  y: canvas.height - 60,
-  width: 40,
-  height: 40,
-  speed: 340,
+  x: canvas.width / 2 - 14,
+  y: canvas.height - 96,
+  width: 28,
+  height: 28,
+  speed: 240,
   color: "#38bdf8",
 };
 
-let obstacles = [];
-let coins = [];
+// Ambient floating musical motes for puzzle atmosphere
+const motes = Array.from({ length: 24 }, (_, i) => ({
+  x: (i * 97) % canvas.width,
+  y: (i * 53) % canvas.height,
+  radius: 1.5 + (i % 3) * 0.8,
+  speedY: -10 - (i % 4) * 5,
+  phase: i * 0.7,
+}));
+
+// Wooden marimba platforms (resonator-backed bars)
+const marimbaPlatforms = [
+  { x: 115, y: 170, width: 170, height: 22, bars: 6 },
+  { x: 515, y: 170, width: 170, height: 22, bars: 6 },
+  { x: 300, y: 265, width: 200, height: 24, bars: 7 },
+  { x: 140, y: 355, width: 150, height: 22, bars: 5 },
+  { x: 510, y: 355, width: 150, height: 22, bars: 5 },
+];
+
+// Decorative stone pillars
+const pillars = [
+  { x: 62, y: 95, width: 28, height: 320 },
+  { x: 710, y: 95, width: 28, height: 320 },
+  { x: 245, y: 78, width: 22, height: 110 },
+  { x: 533, y: 78, width: 22, height: 110 },
+];
 
 highScoreEl.textContent = state.highScore;
 
@@ -33,68 +55,14 @@ window.addEventListener("keydown", (e) => {
     e.preventDefault();
   }
   keys.add(e.key.toLowerCase());
-
-  if (e.key === " " && state.gameOver) {
-    resetGame();
-  }
 });
 
 window.addEventListener("keyup", (e) => {
   keys.delete(e.key.toLowerCase());
 });
 
-function resetGame() {
-  state.score = 0;
-  state.gameOver = false;
-  state.spawnTimer = 0;
-  obstacles = [];
-  coins = [];
-  player.x = canvas.width / 2 - player.width / 2;
-  player.y = canvas.height - 60;
-  scoreEl.textContent = state.score;
-}
-
-function spawnEntity() {
-  const isCoin = Math.random() < 0.35;
-  if (isCoin) {
-    const radius = 12;
-    coins.push({
-      x: radius + Math.random() * (canvas.width - radius * 2),
-      y: -radius,
-      radius,
-      speed: 170 + Math.random() * 80,
-    });
-  } else {
-    const width = 30 + Math.random() * 40;
-    obstacles.push({
-      x: Math.random() * (canvas.width - width),
-      y: -30,
-      width,
-      height: 24,
-      speed: 190 + Math.random() * 140,
-    });
-  }
-}
-
-function rectsOverlap(a, b) {
-  return (
-    a.x < b.x + b.width &&
-    a.x + a.width > b.x &&
-    a.y < b.y + b.height &&
-    a.y + a.height > b.y
-  );
-}
-
-function circleRectOverlap(circle, rect) {
-  const closestX = Math.max(rect.x, Math.min(circle.x, rect.x + rect.width));
-  const closestY = Math.max(rect.y, Math.min(circle.y, rect.y + rect.height));
-  const dx = circle.x - closestX;
-  const dy = circle.y - closestY;
-  return dx * dx + dy * dy < circle.radius * circle.radius;
-}
-
 function update(dt) {
-  if (state.gameOver) return;
+  state.time += dt;
 
   // Player movement
   let dx = 0;
@@ -110,88 +78,202 @@ function update(dt) {
     dy *= inv;
   }
 
-  player.x = Math.max(0, Math.min(canvas.width - player.width, player.x + dx * player.speed * dt));
-  player.y = Math.max(0, Math.min(canvas.height - player.height, player.y + dy * player.speed * dt));
+  player.x = Math.max(96, Math.min(canvas.width - 96 - player.width, player.x + dx * player.speed * dt));
+  player.y = Math.max(95, Math.min(canvas.height - 46 - player.height, player.y + dy * player.speed * dt));
 
-  // Spawning
-  state.spawnTimer += dt;
-  if (state.spawnTimer >= 0.55) {
-    state.spawnTimer = 0;
-    spawnEntity();
-  }
-
-  // Update obstacles
-  for (let i = obstacles.length - 1; i >= 0; i--) {
-    const obs = obstacles[i];
-    obs.y += obs.speed * dt;
-
-    if (rectsOverlap(player, obs)) {
-      state.gameOver = true;
-      if (state.score > state.highScore) {
-        state.highScore = state.score;
-        localStorage.setItem("html5_game_high_score", String(state.highScore));
-        highScoreEl.textContent = state.highScore;
-      }
-      return;
-    }
-
-    if (obs.y > canvas.height) {
-      obstacles.splice(i, 1);
+  // Update ambient musical motes
+  for (const mote of motes) {
+    mote.y += mote.speedY * dt;
+    mote.x += Math.sin(state.time * 1.4 + mote.phase) * 8 * dt;
+    if (mote.y < -10) {
+      mote.y = canvas.height + 10;
     }
   }
+}
 
-  // Update coins
-  for (let i = coins.length - 1; i >= 0; i--) {
-    const coin = coins[i];
-    coin.y += coin.speed * dt;
+function drawBackdrop() {
+  const skyGrad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+  skyGrad.addColorStop(0, "#14111f");
+  skyGrad.addColorStop(0.45, "#231b2e");
+  skyGrad.addColorStop(1, "#1a1523");
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-    if (circleRectOverlap(coin, player)) {
-      state.score += 10;
-      scoreEl.textContent = state.score;
-      coins.splice(i, 1);
-      continue;
-    }
+  // Warm amphitheater stage spotlight glow
+  const glow = ctx.createRadialGradient(
+    canvas.width / 2,
+    canvas.height * 0.55,
+    30,
+    canvas.width / 2,
+    canvas.height * 0.55,
+    360
+  );
+  glow.addColorStop(0, "rgba(245, 158, 11, 0.16)");
+  glow.addColorStop(0.6, "rgba(217, 119, 6, 0.06)");
+  glow.addColorStop(1, "rgba(20, 17, 31, 0)");
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+}
 
-    if (coin.y - coin.radius > canvas.height) {
-      coins.splice(i, 1);
-    }
+function drawAmphitheaterTiers() {
+  // Curved/stepped ancient stone seating tiers at the back
+  const tiers = [
+    { y: 42, h: 24, color: "#2d2638", border: "#443a54" },
+    { y: 66, h: 24, color: "#362e44", border: "#4f4461" },
+    { y: 90, h: 26, color: "#3f364f", border: "#5b4e70" },
+  ];
+
+  for (const tier of tiers) {
+    ctx.fillStyle = tier.color;
+    ctx.fillRect(40, tier.y, canvas.width - 80, tier.h);
+    ctx.strokeStyle = tier.border;
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(40, tier.y, canvas.width - 80, tier.h);
   }
+
+  // Ancient arched alcoves along the upper wall
+  ctx.fillStyle = "#191424";
+  for (let x = 135; x <= 635; x += 125) {
+    ctx.beginPath();
+    ctx.arc(x + 15, 76, 15, Math.PI, 0);
+    ctx.lineTo(x + 30, 96);
+    ctx.lineTo(x, 96);
+    ctx.closePath();
+    ctx.fill();
+  }
+}
+
+function drawWalkwaysAndFloor() {
+  // Main stone amphitheater floor
+  ctx.fillStyle = "#252030";
+  ctx.fillRect(40, 116, canvas.width - 80, canvas.height - 150);
+
+  // Outer stone border
+  ctx.strokeStyle = "#4d435e";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(40, 116, canvas.width - 80, canvas.height - 150);
+
+  // Central vertical walkway
+  const walkwayX = canvas.width / 2 - 42;
+  ctx.fillStyle = "#3a3247";
+  ctx.fillRect(walkwayX, 116, 84, canvas.height - 150);
+
+  // Horizontal cross-walkway
+  ctx.fillRect(90, 265, canvas.width - 180, 44);
+
+  // Stone tile seams on central walkway
+  ctx.strokeStyle = "#524763";
+  ctx.lineWidth = 1;
+  for (let y = 136; y < canvas.height - 40; y += 28) {
+    ctx.beginPath();
+    ctx.moveTo(walkwayX, y);
+    ctx.lineTo(walkwayX + 84, y);
+    ctx.stroke();
+  }
+
+  // Central acoustic medallion
+  ctx.beginPath();
+  ctx.arc(canvas.width / 2, 287, 30, 0, Math.PI * 2);
+  ctx.fillStyle = "#473d57";
+  ctx.fill();
+  ctx.strokeStyle = "#d97706";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+}
+
+function drawMarimbaPlatform(plat) {
+  // Shadow
+  ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+  ctx.fillRect(plat.x + 4, plat.y + 6, plat.width, plat.height);
+
+  // Resonator frame underneath
+  ctx.fillStyle = "#451a03";
+  ctx.fillRect(plat.x, plat.y, plat.width, plat.height);
+  ctx.strokeStyle = "#92400e";
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(plat.x, plat.y, plat.width, plat.height);
+
+  // Individual wooden marimba bars
+  const gap = 4;
+  const barWidth = (plat.width - gap * (plat.bars + 1)) / plat.bars;
+  for (let i = 0; i < plat.bars; i++) {
+    const bx = plat.x + gap + i * (barWidth + gap);
+    const by = plat.y + 3;
+    const bh = plat.height - 6;
+
+    ctx.fillStyle = i % 2 === 0 ? "#b45309" : "#d97706";
+    ctx.fillRect(bx, by, barWidth, bh);
+
+    // Subtle wood highlight
+    ctx.fillStyle = "rgba(254, 243, 199, 0.22)";
+    ctx.fillRect(bx + 2, by + 2, barWidth - 4, 3);
+  }
+}
+
+function drawPillar(p) {
+  // Pillar shadow
+  ctx.fillStyle = "rgba(0, 0, 0, 0.3)";
+  ctx.fillRect(p.x + 5, p.y + 6, p.width, p.height);
+
+  // Column shaft
+  const grad = ctx.createLinearGradient(p.x, 0, p.x + p.width, 0);
+  grad.addColorStop(0, "#4b4458");
+  grad.addColorStop(0.4, "#746b85");
+  grad.addColorStop(1, "#3d3747");
+  ctx.fillStyle = grad;
+  ctx.fillRect(p.x, p.y, p.width, p.height);
+
+  // Fluting lines
+  ctx.strokeStyle = "rgba(20, 17, 31, 0.45)";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(p.x + p.width * 0.33, p.y + 10);
+  ctx.lineTo(p.x + p.width * 0.33, p.y + p.height - 10);
+  ctx.moveTo(p.x + p.width * 0.66, p.y + 10);
+  ctx.lineTo(p.x + p.width * 0.66, p.y + p.height - 10);
+  ctx.stroke();
+
+  // Capital and base
+  ctx.fillStyle = "#857b96";
+  ctx.fillRect(p.x - 4, p.y - 6, p.width + 8, 10);
+  ctx.fillRect(p.x - 4, p.y + p.height - 4, p.width + 8, 10);
+}
+
+function drawAmbientMotes() {
+  for (const mote of motes) {
+    const alpha = 0.25 + 0.25 * Math.sin(state.time * 2 + mote.phase);
+    ctx.fillStyle = `rgba(251, 191, 36, ${alpha.toFixed(2)})`;
+    ctx.beginPath();
+    ctx.arc(mote.x, mote.y, mote.radius, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawPlayer() {
+  ctx.fillStyle = player.color;
+  ctx.fillRect(player.x, player.y, player.width, player.height);
+  ctx.strokeStyle = "#e0f2fe";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(player.x, player.y, player.width, player.height);
 }
 
 function draw() {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-  // Draw player
-  ctx.fillStyle = player.color;
-  ctx.fillRect(player.x, player.y, player.width, player.height);
+  drawBackdrop();
+  drawAmphitheaterTiers();
+  drawWalkwaysAndFloor();
 
-  // Draw coins
-  ctx.fillStyle = "#facc15";
-  for (const coin of coins) {
-    ctx.beginPath();
-    ctx.arc(coin.x, coin.y, coin.radius, 0, Math.PI * 2);
-    ctx.fill();
+  for (const plat of marimbaPlatforms) {
+    drawMarimbaPlatform(plat);
   }
 
-  // Draw obstacles
-  ctx.fillStyle = "#ef4444";
-  for (const obs of obstacles) {
-    ctx.fillRect(obs.x, obs.y, obs.width, obs.height);
+  for (const pillar of pillars) {
+    drawPillar(pillar);
   }
 
-  if (state.gameOver) {
-    ctx.fillStyle = "rgba(2, 6, 23, 0.75)";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-    ctx.fillStyle = "#f8fafc";
-    ctx.font = "bold 40px system-ui, sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText("Game Over", canvas.width / 2, canvas.height / 2 - 12);
-
-    ctx.fillStyle = "#94a3b8";
-    ctx.font = "20px system-ui, sans-serif";
-    ctx.fillText("Press Space to Restart", canvas.width / 2, canvas.height / 2 + 28);
-  }
+  drawPlayer();
+  drawAmbientMotes();
 }
 
 function gameLoop(timestamp) {
